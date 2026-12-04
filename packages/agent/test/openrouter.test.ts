@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OpenRouterLlm, DEFAULT_OPENROUTER_MODEL } from '../src/openrouter';
+import type { LlmRequest } from '../src/llm';
+
+const REQUEST: LlmRequest = {
+  system: 'You are a helpful assistant.',
+  messages: [
+    { role: 'user', content: 'Build a Pomodoro timer' },
+    { role: 'assistant', content: 'Starting…' },
+    { role: 'user', content: 'Continue' },
+  ],
+};
+
+function sseResponse(events: string[]): Response {
+  const body = events.map((e) => `data: ${e}\n\n`).join('');
+  return new Response(body, { status: 200 });
+}
+
+async function collect(llm: OpenRouterLlm, request: LlmRequest = REQUEST): Promise<string> {
+  let out = '';
+  for await (const chunk of llm.stream(request)) out += chunk;
+  return out;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('OpenRouterLlm', () => {
+  it('throws when no API key is configured', () => {
+    const prev = process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    expect(() => new OpenRouterLlm({})).toThrow('OPENROUTER_API_KEY is not set');
+    if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
+  });
+
+  it('sends an OpenAI-style chat completion request with system message first', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse([
+        JSON.stringify({ choices: [{ delta: { content: 'hi' } }] }),
+        '[DONE]',
+      ]),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test', model: 'test/model:free' });
+    const out = await collect(llm);
+
+    expect(out).toBe('hi');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-test');
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      stream: boolean;
+      max_tokens: number;
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(body.model).toBe('test/model:free');
+    expect(body.stream).toBe(true);
+    expect(body.max_tokens).toBeGreaterThan(0);
+    expect(body.messages).toEqual([
+      { role: 'system', content: 'You are a helpful assistant.' },
+      ...REQUEST.messages,
+    ]);
+  });
+
+  it('extracts content deltas across chunk boundaries and ignores non-content fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      sseResponse([
+        JSON.stringify({ choices: [{ delta: { content: '<mes' } }] }),
+        JSON.stringify({ choices: [{ delta: { reasoning: 'thinking…' } }] }),
+        JSON.stringify({ choices: [{ delta: { content: 'sage>ok</message>' } }] }),
+        JSON.stringify({ choices: [{ delta: {} }] }),
+        '[DONE]',
+      ]),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    expect(await collect(llm)).toBe('<message>ok</message>');
+  });
+
+  it('throws with status detail on HTTP errors', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('model unavailable', { status: 503 })),
+    );
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    await expect(collect(llm)).rejects.toThrow('OpenRouter request failed (503)');
+  });
+
+  it('throws when the stream carries an error payload', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([JSON.stringify({ error: { message: 'rate limited' } })]),
+      ),
+    );
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    await expect(collect(llm)).rejects.toThrow('rate limited');
+  });
+
+  it('uses the free Nemotron model by default', () => {
+    const prev = process.env.OPENROUTER_MODEL;
+    delete process.env.OPENROUTER_MODEL;
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    expect(llm.modelName).toBe(DEFAULT_OPENROUTER_MODEL);
+    expect(DEFAULT_OPENROUTER_MODEL).toContain(':free');
+    if (prev !== undefined) process.env.OPENROUTER_MODEL = prev;
+  });
+});

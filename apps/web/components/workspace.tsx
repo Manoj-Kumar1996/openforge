@@ -1,0 +1,537 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AgentEvent, LlmMessage } from '@openforge/agent';
+import JSZip from 'jszip';
+import { Download, Loader2, Moon, Sun } from 'lucide-react';
+import { ContainerBridge, type ContainerState } from '../lib/container';
+import ChatPanel from './chat-panel';
+import EditorPanel from './editor-panel';
+import PreviewPanel from './preview-panel';
+import StudioAccount from './studio-account';
+
+export type Phase = 'idle' | 'running' | 'done' | 'error';
+export type LlmMode = 'stub' | 'anthropic' | 'openrouter' | 'apinex' | 'openai';
+
+export interface PlanStep {
+  text: string;
+  status: 'pending' | 'active' | 'done' | 'error';
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface TermLine {
+  text: string;
+  tone: 'cmd' | 'out' | 'err' | 'info';
+}
+
+interface Failure {
+  command: string;
+  output: string;
+}
+
+const ERROR_RE =
+  /npm ERR!|ELIFECYCLE|error TS\d+|Failed to compile|Failed to resolve import|SyntaxError:|ReferenceError:|TypeError:|Cannot find module|Module not found|ERROR in |Could not resolve/;
+
+function stripAnsi(text: string): string {
+  let out = text
+    .replace(/\x1b\[2K/g, '\r')
+    .replace(/\x1b\[1G/g, '\r')
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
+  let prev = '';
+  while (prev !== out) {
+    prev = out;
+    out = out.replace(/.\x08/g, '');
+  }
+  return out;
+}
+
+function capLines(lines: TermLine[]): TermLine[] {
+  return lines.length > 800 ? lines.slice(lines.length - 800) : lines;
+}
+
+function pushLine(lines: TermLine[], line: TermLine): TermLine[] {
+  return capLines([...lines, line]);
+}
+
+function appendOutputChunk(lines: TermLine[], chunk: string): TermLine[] {
+  const clean = stripAnsi(chunk).replace(/\r\n/g, '\n');
+  const segments = clean.split('\n');
+  let next = [...lines];
+  for (let s = 0; s < segments.length; s++) {
+    let seg = segments[s] ?? '';
+    const hasCR = seg.includes('\r');
+    if (hasCR) seg = seg.slice(seg.lastIndexOf('\r') + 1);
+    if (s > 0) {
+      next = pushLine(next, { text: seg, tone: 'out' });
+      continue;
+    }
+    const last = next[next.length - 1];
+    if (last && (last.tone === 'out' || last.tone === 'err')) {
+      next[next.length - 1] = { ...last, text: hasCR ? seg : last.text + seg };
+    } else if (seg.length > 0) {
+      next = pushLine(next, { text: seg, tone: 'out' });
+    }
+  }
+  return next;
+}
+
+export default function Workspace() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [plan, setPlan] = useState<PlanStep[]>([]);
+  const [files, setFiles] = useState<Record<string, string>>({});
+  const [activeFile, setActiveFile] = useState<string | null>(null);
+  const [terminal, setTerminal] = useState<TermLine[]>([]);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<LlmMode | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [cmdActive, setCmdActive] = useState(false);
+  const [isolated, setIsolated] = useState<boolean | null>(null);
+  const [studioTheme, setStudioTheme] = useState<'light' | 'dark'>('dark');
+  const [zipping, setZipping] = useState(false);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem('openforge.studio-theme');
+    if (saved === 'dark' || saved === 'light') setStudioTheme(saved);
+  }, []);
+
+  function toggleTheme() {
+    setStudioTheme((current) => {
+      const next = current === 'light' ? 'dark' : 'light';
+      window.localStorage.setItem('openforge.studio-theme', next);
+      return next;
+    });
+  }
+
+  async function downloadProject() {
+    const entries = Object.entries(filesRef.current);
+    if (entries.length === 0) return;
+
+    setZipping(true);
+    try {
+      const zip = new JSZip();
+      for (const [path, content] of entries) {
+        zip.file(path.replace(/^\/+/, ''), content);
+      }
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'openforge-project.zip';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setZipping(false);
+    }
+  }
+
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const filesRef = useRef<Record<string, string>>({});
+  const busyRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const fixCountRef = useRef(0);
+  const fixScheduledRef = useRef(false);
+  const failuresRef = useRef<Failure[]>([]);
+  const currentCmdRef = useRef<{ command: string; tail: string; detected: boolean } | null>(null);
+  const pendingCrRef = useRef(false);
+  const containerStateRef = useRef<ContainerState>('idle');
+  const bridgeRef = useRef<ContainerBridge | null>(null);
+  if (!bridgeRef.current) bridgeRef.current = new ContainerBridge();
+
+  const maybeAutoFix = useCallback(() => {
+    if (busyRef.current) return;
+    if (containerStateRef.current === 'unavailable') {
+      failuresRef.current = [];
+      return;
+    }
+    if (failuresRef.current.length === 0 || fixCountRef.current >= 3) {
+      if (fixCountRef.current >= 3) failuresRef.current = [];
+      return;
+    }
+    if (fixScheduledRef.current) return;
+    fixScheduledRef.current = true;
+    fixCountRef.current += 1;
+    const failures = failuresRef.current;
+    failuresRef.current = [];
+    const report = failures
+      .map((f) => `Command: ${f.command}\nOutput:\n${f.output.slice(-1500)}`)
+      .join('\n\n---\n\n');
+    const prompt = `The previous build failed. Diagnose the root cause, fix it with minimal edits, and re-run any commands needed.\n\n${report}`;
+    setTimeout(() => {
+      fixScheduledRef.current = false;
+      void sendRef.current?.(prompt, { internal: true, label: 'Auto-fixing build errors…' });
+    }, 400);
+  }, []);
+
+  const applyEvent = useCallback((event: AgentEvent) => {
+    const bridge = bridgeRef.current;
+    switch (event.type) {
+      case 'message': {
+        const msgs = messagesRef.current;
+        const last = msgs[msgs.length - 1];
+        const next =
+          last && last.role === 'assistant'
+            ? [
+                ...msgs.slice(0, -1),
+                { ...last, content: last.content + event.delta },
+              ]
+            : [...msgs, { role: 'assistant' as const, content: event.delta }];
+        messagesRef.current = next;
+        setMessages(next);
+        break;
+      }
+      case 'plan':
+        setPlan(event.steps.map((text) => ({ text, status: 'pending' as const })));
+        break;
+      case 'step':
+        setPlan((prev) => {
+          if (event.index >= prev.length) return prev;
+          const current = prev[event.index];
+          if (!current) return prev;
+          const next = [...prev];
+          next[event.index] = {
+            ...current,
+            status: event.status,
+            ...(event.text ? { text: event.text } : {}),
+          };
+          return next;
+        });
+        break;
+      case 'file': {
+        const current = filesRef.current;
+        let next = current;
+        if (event.action === 'start') {
+          next = { ...current, [event.path]: '' };
+          setActiveFile(event.path);
+        } else if (event.action === 'chunk') {
+          next = { ...current, [event.path]: (current[event.path] ?? '') + event.content };
+        } else if (event.action === 'end') {
+          next = { ...current, [event.path]: event.content };
+          bridge?.stage(event.path, event.content);
+        } else if (event.action === 'delete') {
+          if (event.path in current) {
+            next = { ...current };
+            delete next[event.path];
+          }
+          bridge?.stage(event.path, null);
+          setActiveFile((prev) => (prev === event.path ? null : prev));
+        }
+        filesRef.current = next;
+        setFiles(next);
+        break;
+      }
+      case 'edit': {
+        const current = filesRef.current[event.path];
+        if (current !== undefined && current.includes(event.old)) {
+          const updated = current.replace(event.old, event.new);
+          const next = { ...filesRef.current, [event.path]: updated };
+          filesRef.current = next;
+          setFiles(next);
+          bridge?.stage(event.path, updated);
+        }
+        break;
+      }
+      case 'command':
+        void bridge?.runCommand(event.command);
+        break;
+      case 'error':
+        setError(event.message);
+        setPhase('error');
+        break;
+      case 'done':
+        setPhase((prev) => (prev === 'running' ? 'done' : prev));
+        break;
+    }
+  }, []);
+
+  const sendRef = useRef<(text: string, opts?: { internal?: boolean; label?: string }) => void>(
+    () => {},
+  );
+
+  const send = useCallback(
+    async (text: string, opts?: { internal?: boolean; label?: string }) => {
+      const message = text.trim();
+      if (!message || busyRef.current) return;
+      busyRef.current = true;
+      if (!opts?.internal) {
+        fixCountRef.current = 0;
+        failuresRef.current = [];
+      }
+
+      const display = opts?.label ?? message;
+      const history: LlmMessage[] = messagesRef.current
+        .filter((m) => m.content.trim().length > 0)
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      const nextMessages = [
+        ...messagesRef.current,
+        { role: 'user' as const, content: display },
+        { role: 'assistant' as const, content: '' },
+      ];
+      messagesRef.current = nextMessages;
+      setMessages(nextMessages);
+
+      if (Object.keys(filesRef.current).length === 0) {
+        setTerminal([]);
+        setPreviewUrl(null);
+        setActiveFile(null);
+      }
+      setPlan([]);
+      setError(null);
+      setPhase('running');
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      let turnCompleted = false;
+
+      try {
+        const response = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, history, files: filesRef.current }),
+          signal: controller.signal,
+        });
+        if (!response.ok || !response.body) {
+          throw new Error(`Request failed (${response.status})`);
+        }
+        setMode(
+          response.headers.get('X-OpenForge-LLM') === 'anthropic'
+            ? 'anthropic'
+            : response.headers.get('X-OpenForge-LLM') === 'openrouter'
+              ? 'openrouter'
+              : response.headers.get('X-OpenForge-LLM') === 'apinex'
+                ? 'apinex'
+                : response.headers.get('X-OpenForge-LLM') === 'openai'
+                  ? 'openai'
+                  : 'stub',
+        );
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() ?? '';
+          for (const part of parts) {
+            const line = part.trim();
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
+            if (data === '[DONE]') continue;
+            try {
+              applyEvent(JSON.parse(data) as AgentEvent);
+            } catch {
+              // ignore malformed frames
+            }
+          }
+        }
+        setPhase((prev) => (prev === 'running' ? 'done' : prev));
+        turnCompleted = true;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          setPhase((prev) => (prev === 'running' ? 'idle' : prev));
+        } else {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          setError(errMsg);
+          setPhase('error');
+        }
+      } finally {
+        busyRef.current = false;
+        abortRef.current = null;
+      }
+
+      if (turnCompleted) maybeAutoFix();
+    },
+    [applyEvent, maybeAutoFix],
+  );
+
+  useEffect(() => {
+    sendRef.current = send;
+  }, [send]);
+
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    const bridge = bridgeRef.current;
+    if (!bridge) return;
+    bridge.events = {
+      onOutput: (text) => {
+        const cur = currentCmdRef.current;
+        if (cur) {
+          cur.tail = (cur.tail + text).slice(-4000);
+          if (!cur.detected && ERROR_RE.test(cur.tail)) {
+            cur.detected = true;
+            if (containerStateRef.current !== 'unavailable') {
+              failuresRef.current.push({ command: cur.command, output: cur.tail });
+              maybeAutoFix();
+            }
+          }
+        }
+        let display = text;
+        if (pendingCrRef.current) {
+          display = `\r${display}`;
+          pendingCrRef.current = false;
+        }
+        if (display.endsWith('\r')) {
+          pendingCrRef.current = true;
+          display = display.slice(0, -1);
+        }
+        setTerminal((prev) => appendOutputChunk(prev, display));
+      },
+      onCommandStart: (command) => {
+        currentCmdRef.current = { command, tail: '', detected: false };
+        setCmdActive(true);
+        setTerminal((prev) => pushLine(prev, { text: `$ ${command}`, tone: 'cmd' }));
+      },
+      onCommandExit: (command, code) => {
+        const cur = currentCmdRef.current;
+        if (code !== 0) {
+          if (!cur?.detected && containerStateRef.current !== 'unavailable') {
+            failuresRef.current.push({ command, output: cur?.tail ?? '' });
+          }
+          setTerminal((prev) => pushLine(prev, { text: `✗ exit code ${code}`, tone: 'err' }));
+          if (/\brun (dev|start|preview|serve)\b/.test(command)) {
+            setPreviewUrl(null);
+          }
+        }
+        currentCmdRef.current = null;
+        setCmdActive(false);
+        maybeAutoFix();
+      },
+      onServerReady: (_port, url) => {
+        setPreviewUrl(url);
+        setTerminal((prev) => pushLine(prev, { text: `➜ server ready → ${url}`, tone: 'info' }));
+      },
+      onRuntimeError: (detail) => {
+        if (containerStateRef.current !== 'unavailable') {
+          failuresRef.current.push({ command: 'preview runtime error', output: detail });
+          maybeAutoFix();
+        }
+      },
+      onStateChange: (state) => {
+        containerStateRef.current = state;
+      },
+    };
+    const isolatedNow = window.crossOriginIsolated;
+    setIsolated(isolatedNow);
+    if (isolatedNow) bridge.preboot();
+    else {
+      setTerminal((prev) =>
+        pushLine(prev, {
+          text: '⚠ not cross-origin isolated — WebContainer disabled (COOP/COEP headers)',
+          tone: 'err',
+        }),
+      );
+    }
+    return () => {
+      bridge.events = {};
+    };
+  }, [maybeAutoFix]);
+
+  const statusInfo =
+    phase === 'running'
+      ? { label: 'Building…', className: 'text-amber-400' }
+      : phase === 'error'
+        ? { label: 'Error', className: 'text-red-400' }
+        : phase === 'done' && previewUrl
+          ? { label: 'Live', className: 'text-emerald-400' }
+          : phase === 'done' && cmdActive
+            ? { label: 'Working…', className: 'text-amber-400' }
+            : phase === 'done'
+              ? { label: 'Done', className: 'text-emerald-400' }
+              : { label: 'Ready', className: 'text-emerald-400' };
+
+  return (
+    <div
+      className={`flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-200 ${
+        studioTheme === 'light' ? 'studio-light' : 'studio-dark'
+      }`}
+    >
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800 px-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 text-[13px] font-black text-white">
+            O
+          </div>
+          <span className="text-sm font-semibold tracking-tight text-white">OpenForge</span>
+          <span className="hidden text-xs text-zinc-500 md:inline">
+            type, build, and explore with AI
+          </span>
+        </div>
+        <div className="flex items-center gap-3 text-xs">
+          {mode && (
+            <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-400">
+              {mode === 'anthropic'
+                ? 'Live · Claude'
+                : mode === 'openai'
+                  ? 'Live · OpenAI'
+                  : mode === 'openrouter'
+                    ? 'Live · OpenRouter'
+                    : mode === 'apinex'
+                      ? 'Live · APInex'
+                      : 'Demo mode · no API key'}
+            </span>
+          )}
+          <span className={`font-medium ${statusInfo.className}`}>{statusInfo.label}</span>
+          <button
+            type="button"
+            onClick={downloadProject}
+            disabled={zipping || Object.keys(files).length === 0}
+            title={
+              Object.keys(files).length === 0
+                ? 'Build an app first to download it'
+                : 'Download project as ZIP'
+            }
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {zipping ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={studioTheme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
+          >
+            {studioTheme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
+          </button>
+          <StudioAccount />
+        </div>
+      </header>
+
+      {isolated === false && (
+        <div className="shrink-0 border-b border-amber-900/60 bg-amber-950/50 px-4 py-1.5 text-center text-[11.5px] text-amber-300">
+          Cross-origin isolation is off — WebContainer can&apos;t boot until COOP/COEP headers
+          are served.
+        </div>
+      )}
+
+      <div className="grid min-h-0 flex-1 grid-cols-[21rem_minmax(0,1fr)_minmax(0,1fr)]">
+        <ChatPanel
+          messages={messages}
+          plan={plan}
+          phase={phase}
+          error={error}
+          onSend={send}
+          onStop={stop}
+        />
+        <EditorPanel files={files} activeFile={activeFile} onSelect={setActiveFile} phase={phase} />
+        <PreviewPanel
+          phase={phase}
+          terminal={terminal}
+          previewUrl={previewUrl}
+          isolated={isolated}
+        />
+      </div>
+    </div>
+  );
+}
