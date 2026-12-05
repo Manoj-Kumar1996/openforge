@@ -100,7 +100,7 @@ export default function RegisterPage() {
             type="button"
             onClick={handleGoogle}
             disabled={busy}
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-white/15 bg-white text-sm font-medium transition hover:border-white/40 disabled:opacity-50"
+            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-white/15 text-sm font-medium transition hover:border-white/40 disabled:opacity-50"
           >
             <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4">
               <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.44a5.5 5.5 0 0 1-2.4 3.58v2.98h3.86c2.26-2.09 3.59-5.17 3.59-8.8Z" />
