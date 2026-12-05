@@ -93,7 +93,7 @@ export default function RegisterPage() {
         </h1>
 
         <div
-          className="anim-fade-up mt-8 w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-7 shadow-[0_24px_60px_-35px_rgba(0,0,0,0.45)] backdrop-blur transition duration-500 hover:-translate-y-1 hover:shadow-[0_32px_70px_-35px_rgba(0,0,0,0.55)]"
+          className="anim-fade-up mt-8 w-full max-w-md rounded-3xl border border-white/10 p-7 shadow-[0_24px_60px_-35px_rgba(0,0,0,0.45)] backdrop-blur transition duration-500 hover:-translate-y-1 hover:shadow-[0_32px_70px_-35px_rgba(0,0,0,0.55)]"
           style={{ animationDelay: '120ms' }}
         >
           <button
