@@ -10,13 +10,25 @@ function ensureConfigured() {
   }
 }
 
-function readable(error: { message: string }) {
+function readable(error: { message: string; code?: string; status?: number | string }) {
   const message = error.message.toLowerCase();
-  if (message.includes('invalid login credentials')) return 'Invalid email or password.';
-  if (message.includes('already registered')) return 'This email is already registered.';
-  if (message.includes('password')) return 'Password must be at least 6 characters.';
-  if (message.includes('email not confirmed')) return 'Confirm your email first, then log in.';
-  return error.message;
+  const code = String(error.code ?? '').toLowerCase();
+  if (message.includes('invalid login credentials') || code.includes('invalid_credentials')) {
+    return 'Invalid email or password.';
+  }
+  if (message.includes('already registered') || code.includes('user_already_exists')) {
+    return 'This email is already registered.';
+  }
+  if (message.includes('email not confirmed') || code.includes('email_not_confirmed')) {
+    return 'Confirm your email first, then log in.';
+  }
+  if (message.includes('rate limit') || code.includes('rate_limit')) {
+    return 'Too many attempts. Wait a minute and try again.';
+  }
+  if (message.includes('password') && message.includes('least')) {
+    return 'Password must be at least 6 characters.';
+  }
+  return error.message || 'Authentication failed. Try again.';
 }
 
 export async function registerUser(

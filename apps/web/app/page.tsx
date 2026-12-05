@@ -9,6 +9,7 @@ import {
   Terminal,
   Wand2,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import Reveal from '../components/reveal';
 
@@ -85,8 +86,22 @@ export default function LandingPage() {
 
       <header className="sticky top-0 z-20 border-b border-white/10 bg-[#07070f]/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-          <Link href="/" className="text-2xl font-bold tracking-tight transition hover:opacity-70">
-            openforge<span className="text-[#a78bfa]">.</span>
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 transition hover:opacity-70"
+            aria-label="OpenForge home"
+          >
+            <Image
+              src="/logo-mark.png"
+              alt=""
+              width={32}
+              height={32}
+              priority
+              className="h-8 w-8 rounded-lg"
+            />
+            <span className="text-2xl font-bold tracking-tight">
+              openforge<span className="text-[#a78bfa]">.</span>
+            </span>
           </Link>
 
           <nav className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] p-1 shadow-sm sm:flex">
@@ -339,10 +354,19 @@ export default function LandingPage() {
       </main>
 
       <footer className="border-t border-white/10 py-6">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 text-[11px] tracking-[0.16em] text-zinc-500 uppercase sm:flex-row sm:items-center sm:justify-between">
-          <span>
-            openforge<span className="text-[#a78bfa]">.</span> — type an idea, get a working app
-          </span>
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 text-[11px] tracking-[0.16em] text-zinc-500 uppercase sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <Image
+              src="/logo-full.png"
+              alt="OpenForge"
+              width={160}
+              height={53}
+              className="h-10 w-auto opacity-90"
+            />
+            <span className="hidden sm:inline">
+              openforge<span className="text-[#a78bfa]">.</span> — type an idea, get a working app
+            </span>
+          </div>
           <span>Built with Next.js · WebContainer</span>
         </div>
       </footer>

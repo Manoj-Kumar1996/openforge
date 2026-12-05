@@ -3,10 +3,16 @@
 import { UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import SiteHeader from '../../components/site-header';
 import { loginWithGoogle, registerUser } from '../../lib/auth';
 import { isSupabaseConfigured } from '../../lib/supabase/client';
+
+const ERROR_MESSAGES: Record<string, string> = {
+  config: 'Supabase is not configured yet. Add your project URL and anon key to apps/web/.env.local',
+  auth: 'Sign-in failed. Try again.',
+  provider: 'Sign-in failed. Check Supabase Auth URL settings for this domain.',
+};
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -17,6 +23,12 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('error');
+    if (code) setError(ERROR_MESSAGES[code] ?? ERROR_MESSAGES.auth);
+  }, []);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();

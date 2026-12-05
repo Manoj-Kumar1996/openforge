@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowUpRight, House, LogOut, UserRound } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -41,8 +42,22 @@ export default function SiteHeader() {
   return (
     <header className="sticky top-0 z-20 border-b border-white/10 bg-[#07070f]/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-        <Link href="/" className="text-2xl font-bold tracking-tight transition hover:opacity-70">
-          openforge<span className="text-[#a78bfa]">.</span>
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 transition hover:opacity-70"
+          aria-label="OpenForge home"
+        >
+          <Image
+            src="/logo-mark.png"
+            alt=""
+            width={32}
+            height={32}
+            priority
+            className="h-8 w-8 rounded-lg"
+          />
+          <span className="text-2xl font-bold tracking-tight">
+            openforge<span className="text-[#a78bfa]">.</span>
+          </span>
         </Link>
 
         <nav className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] p-1 shadow-sm sm:flex">

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentEvent, LlmMessage } from '@openforge/agent';
 import JSZip from 'jszip';
 import { Download, Loader2, Moon, Sun } from 'lucide-react';
+import Image from 'next/image';
 import { ContainerBridge, type ContainerState } from '../lib/container';
 import ChatPanel from './chat-panel';
 import EditorPanel from './editor-panel';
@@ -460,9 +461,13 @@ export default function Workspace() {
     >
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800 px-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 text-[13px] font-black text-white">
-            O
-          </div>
+          <Image
+            src="/logo-mark.png"
+            alt=""
+            width={24}
+            height={24}
+            className="h-6 w-6 rounded-md"
+          />
           <span className="text-sm font-semibold tracking-tight text-white">OpenForge</span>
           <span className="hidden text-xs text-zinc-500 md:inline">
             type, build, and explore with AI

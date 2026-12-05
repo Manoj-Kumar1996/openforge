@@ -11,6 +11,7 @@ import { loginWithGoogle, loginUser } from '../../lib/auth';
 const ERROR_MESSAGES: Record<string, string> = {
   config: 'Supabase is not configured yet. Add your project URL and anon key to apps/web/.env.local',
   auth: 'Sign-in failed. Try again.',
+  provider: 'Sign-in failed. Check Supabase Auth URL settings for this domain.',
 };
 
 function GoogleIcon() {
@@ -32,7 +33,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get('error');
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('error');
     if (code) setError(ERROR_MESSAGES[code] ?? ERROR_MESSAGES.auth);
   }, []);
 
@@ -42,7 +44,9 @@ export default function LoginPage() {
     setBusy(true);
     try {
       await loginUser(email, password);
-      router.push('/studio');
+      const next = new URLSearchParams(window.location.search).get('next');
+      const dest = next && next.startsWith('/') && !next.startsWith('//') ? next : '/studio';
+      router.push(dest);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed.');
