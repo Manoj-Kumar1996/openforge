@@ -39,17 +39,18 @@ export default function StudioAccount() {
     return (
       <a
         href="/login"
-        className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-white"
+        className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-white sm:px-3"
       >
         <UserRound size={13} />
-        Login
+        <span className="hidden sm:inline">Login</span>
+        <span className="sr-only sm:hidden">Login</span>
       </a>
     );
   }
 
   return (
     <div className="flex items-center gap-2">
-      <span className="hidden items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400 md:flex">
+      <span className="hidden items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400 lg:flex">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
         {user.name}
       </span>
@@ -57,10 +58,12 @@ export default function StudioAccount() {
         type="button"
         onClick={handleLogout}
         disabled={busy}
-        className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-red-900/70 hover:bg-red-950/40 hover:text-red-300 disabled:opacity-50"
+        aria-label="Logout"
+        className="flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-red-900/70 hover:bg-red-950/40 hover:text-red-300 disabled:opacity-50 sm:px-3"
       >
         <LogOut size={13} className={busy ? 'animate-pulse' : ''} />
-        {busy ? '…' : 'Logout'}
+        <span className="hidden sm:inline">{busy ? '…' : 'Logout'}</span>
+        <span className="sr-only sm:hidden">{busy ? 'Logging out' : 'Logout'}</span>
       </button>
     </div>
   );

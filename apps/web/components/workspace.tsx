@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentEvent, LlmMessage } from '@openforge/agent';
 import JSZip from 'jszip';
-import { Download, Loader2, Moon, Sun } from 'lucide-react';
+import { Code2, Download, Loader2, MessageSquare, MonitorPlay, Moon, Sun } from 'lucide-react';
 import Image from 'next/image';
 import { ContainerBridge, type ContainerState } from '../lib/container';
 import ChatPanel from './chat-panel';
@@ -95,6 +95,7 @@ export default function Workspace() {
   const [isolated, setIsolated] = useState<boolean | null>(null);
   const [studioTheme, setStudioTheme] = useState<'light' | 'dark'>('dark');
   const [zipping, setZipping] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'chat' | 'code' | 'preview'>('chat');
 
   useEffect(() => {
     const saved = window.localStorage.getItem('openforge.studio-theme');
@@ -226,6 +227,9 @@ export default function Workspace() {
         }
         filesRef.current = next;
         setFiles(next);
+        if (event.action === 'start' || event.action === 'end') {
+          setMobileTab((prev) => (prev === 'chat' ? 'code' : prev));
+        }
         break;
       }
       case 'edit': {
@@ -412,6 +416,7 @@ export default function Workspace() {
       },
       onServerReady: (_port, url) => {
         setPreviewUrl(url);
+        setMobileTab((prev) => (prev === 'chat' || prev === 'code' ? 'preview' : prev));
         setTerminal((prev) => pushLine(prev, { text: `➜ server ready → ${url}`, tone: 'info' }));
       },
       onRuntimeError: (detail) => {
@@ -455,27 +460,29 @@ export default function Workspace() {
 
   return (
     <div
-      className={`flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-200 ${
+      className={`flex h-dvh flex-col overflow-hidden bg-zinc-950 text-zinc-200 ${
         studioTheme === 'light' ? 'studio-light' : 'studio-dark'
       }`}
     >
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800 px-4">
-        <div className="flex items-center gap-2.5">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 px-2 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
           <Image
             src="/logo-mark.png"
             alt=""
             width={24}
             height={24}
-            className="h-6 w-6 rounded-md"
+            className="h-6 w-6 shrink-0 rounded-md"
           />
-          <span className="text-sm font-semibold tracking-tight text-white">OpenForge</span>
-          <span className="hidden text-xs text-zinc-500 md:inline">
+          <span className="shrink-0 text-sm font-semibold tracking-tight text-white">
+            OpenForge
+          </span>
+          <span className="hidden truncate text-xs text-zinc-500 md:inline">
             type, build, and explore with AI
           </span>
         </div>
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex shrink-0 items-center gap-1.5 text-xs sm:gap-3">
           {mode && (
-            <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-400">
+            <span className="hidden max-w-[10rem] truncate rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-400 sm:inline">
               {mode === 'anthropic'
                 ? 'Live · Claude'
                 : mode === 'openai'
@@ -487,7 +494,12 @@ export default function Workspace() {
                       : 'Demo mode · no API key'}
             </span>
           )}
-          <span className={`font-medium ${statusInfo.className}`}>{statusInfo.label}</span>
+          <span
+            className={`whitespace-nowrap font-medium ${statusInfo.className}`}
+            title={statusInfo.label}
+          >
+            {statusInfo.label}
+          </span>
           <button
             type="button"
             onClick={downloadProject}
@@ -497,6 +509,7 @@ export default function Workspace() {
                 ? 'Build an app first to download it'
                 : 'Download project as ZIP'
             }
+            aria-label="Download project as ZIP"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             {zipping ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
@@ -505,6 +518,7 @@ export default function Workspace() {
             type="button"
             onClick={toggleTheme}
             title={studioTheme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            aria-label={studioTheme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
             className="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:border-zinc-700 hover:text-white"
           >
             {studioTheme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
@@ -514,13 +528,13 @@ export default function Workspace() {
       </header>
 
       {isolated === false && (
-        <div className="shrink-0 border-b border-amber-900/60 bg-amber-950/50 px-4 py-1.5 text-center text-[11.5px] text-amber-300">
+        <div className="shrink-0 border-b border-amber-900/60 bg-amber-950/50 px-3 py-1.5 text-center text-[11px] leading-snug text-amber-300 sm:px-4 sm:text-[11.5px]">
           Cross-origin isolation is off — WebContainer can&apos;t boot until COOP/COEP headers
           are served.
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-[21rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[21rem_minmax(0,1fr)_minmax(0,1fr)]">
         <ChatPanel
           messages={messages}
           plan={plan}
@@ -528,15 +542,61 @@ export default function Workspace() {
           error={error}
           onSend={send}
           onStop={stop}
+          hiddenOnMobile={mobileTab !== 'chat'}
         />
-        <EditorPanel files={files} activeFile={activeFile} onSelect={setActiveFile} phase={phase} />
+        <EditorPanel
+          files={files}
+          activeFile={activeFile}
+          onSelect={setActiveFile}
+          phase={phase}
+          hiddenOnMobile={mobileTab !== 'code'}
+        />
         <PreviewPanel
           phase={phase}
           terminal={terminal}
           previewUrl={previewUrl}
           isolated={isolated}
+          hiddenOnMobile={mobileTab !== 'preview'}
         />
       </div>
+
+      <nav
+        aria-label="Studio panels"
+        className="grid shrink-0 grid-cols-3 border-t border-zinc-800 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      >
+        {(
+          [
+            { key: 'chat', label: 'Chat', icon: MessageSquare },
+            { key: 'code', label: 'Code', icon: Code2 },
+            { key: 'preview', label: 'Preview', icon: MonitorPlay },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = mobileTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setMobileTab(tab.key)}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition ${
+                active
+                  ? 'bg-indigo-500/10 text-indigo-300'
+                  : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+            >
+              <Icon size={16} />
+              {tab.label}
+              {tab.key === 'chat' && phase === 'running' && (
+                <span className="absolute top-1.5 right-[calc(50%-1.1rem)] h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+              )}
+              {tab.key === 'preview' && previewUrl && (
+                <span className="absolute top-1.5 right-[calc(50%-1.1rem)] h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

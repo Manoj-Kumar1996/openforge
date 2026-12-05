@@ -18,6 +18,7 @@ interface PreviewPanelProps {
   terminal: TermLine[];
   previewUrl: string | null;
   isolated: boolean | null;
+  hiddenOnMobile?: boolean;
 }
 
 const TONE_CLASS: Record<TermLine['tone'], string> = {
@@ -32,6 +33,7 @@ export default function PreviewPanel({
   terminal,
   previewUrl,
   isolated,
+  hiddenOnMobile = false,
 }: PreviewPanelProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const frameAreaRef = useRef<HTMLDivElement>(null);
@@ -78,9 +80,13 @@ export default function PreviewPanel({
   }, [terminal]);
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-col border-l border-zinc-800 bg-zinc-950">
+    <section
+      className={`${
+        hiddenOnMobile ? 'hidden' : 'flex'
+      } min-h-0 min-w-0 flex-col border-zinc-800 bg-zinc-950 lg:flex lg:border-l`}
+    >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 px-3">
-        <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+        <span className="flex shrink-0 items-center gap-2 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
           <Monitor size={12} className="text-violet-400" />
           Live Preview
         </span>
@@ -115,12 +121,12 @@ export default function PreviewPanel({
 
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-9 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-900/60 px-3">
-          <span className="flex gap-1.5" aria-hidden>
+          <span className="flex shrink-0 gap-1.5" aria-hidden>
             <span className="h-2.5 w-2.5 rounded-full bg-red-500/80" />
             <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
           </span>
-          <div className="flex h-5 flex-1 items-center overflow-hidden rounded bg-zinc-950 px-2 font-mono text-[10.5px] text-zinc-500 ring-1 ring-zinc-800">
+          <div className="flex h-5 min-w-0 flex-1 items-center overflow-hidden rounded bg-zinc-950 px-2 font-mono text-[10.5px] text-zinc-500 ring-1 ring-zinc-800">
             <span className="truncate">{previewUrl ?? 'http://localhost:5173'}</span>
           </div>
         </div>
@@ -205,7 +211,7 @@ export default function PreviewPanel({
           </div>
         </div>
 
-        <div className="h-44 shrink-0 border-t border-zinc-800 bg-black/30">
+        <div className="h-36 shrink-0 border-t border-zinc-800 bg-black/30 sm:h-44">
           <div className="flex h-7 items-center justify-between border-b border-zinc-800/70 px-3 font-mono text-[10.5px] tracking-wide text-zinc-500">
             <span>&gt;_ TERMINAL</span>
             {previewUrl && <span className="text-emerald-500/80">● server live</span>}

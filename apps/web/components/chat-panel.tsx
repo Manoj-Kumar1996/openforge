@@ -25,9 +25,18 @@ interface ChatPanelProps {
   error: string | null;
   onSend: (text: string) => void;
   onStop: () => void;
+  hiddenOnMobile?: boolean;
 }
 
-export default function ChatPanel({ messages, plan, phase, error, onSend, onStop }: ChatPanelProps) {
+export default function ChatPanel({
+  messages,
+  plan,
+  phase,
+  error,
+  onSend,
+  onStop,
+  hiddenOnMobile = false,
+}: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -45,11 +54,15 @@ export default function ChatPanel({ messages, plan, phase, error, onSend, onStop
   }
 
   return (
-    <section className="flex min-h-0 flex-col border-r border-zinc-800 bg-zinc-950">
+    <section
+      className={`${
+        hiddenOnMobile ? 'hidden' : 'flex'
+      } min-h-0 flex-col border-zinc-800 lg:flex lg:border-r`}
+    >
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-zinc-800 px-3">
-        <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+        <span className="flex items-center gap-2 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
           <Sparkles size={12} className="text-violet-400" />
-          AI Chat & Planning
+          AI Chat &amp; Planning
         </span>
         {phase === 'running' && (
           <span className="flex items-center gap-1.5 text-[11px] text-amber-400">
@@ -132,7 +145,7 @@ export default function ChatPanel({ messages, plan, phase, error, onSend, onStop
         </div>
       )}
 
-      <div className="shrink-0 border-t border-zinc-800 p-3">
+      <div className="shrink-0 border-t border-zinc-800 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3">
         {phase === 'running' ? (
           <button
             onClick={onStop}
@@ -154,15 +167,19 @@ export default function ChatPanel({ messages, plan, phase, error, onSend, onStop
               }}
               ref={inputRef}
               rows={2}
+              enterKeyHint="send"
               placeholder="Describe the app you want to build…"
               className="w-full resize-none bg-transparent px-3 pt-2.5 text-[13px] leading-relaxed text-zinc-200 placeholder-zinc-600 focus:outline-none"
             />
-            <div className="flex items-center justify-between px-2 pb-2">
-              <span className="pl-1 text-[10px] text-zinc-600">Enter to send · Shift+Enter newline</span>
+            <div className="flex items-center justify-between gap-2 px-2 pb-2">
+              <span className="hidden pl-1 text-[10px] text-zinc-600 sm:inline">
+                Enter to send · Shift+Enter newline
+              </span>
+              <span className="pl-1 text-[10px] text-zinc-600 sm:hidden">Enter to send</span>
               <button
                 onClick={submit}
                 disabled={!draft.trim()}
-                className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                className="shrink-0 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Send
               </button>

@@ -9,6 +9,7 @@ interface EditorPanelProps {
   activeFile: string | null;
   onSelect: (path: string) => void;
   phase: Phase;
+  hiddenOnMobile?: boolean;
 }
 
 type TreeNode =
@@ -102,7 +103,13 @@ function Tree({
   );
 }
 
-export default function EditorPanel({ files, activeFile, onSelect, phase }: EditorPanelProps) {
+export default function EditorPanel({
+  files,
+  activeFile,
+  onSelect,
+  phase,
+  hiddenOnMobile = false,
+}: EditorPanelProps) {
   const paths = useMemo(() => Object.keys(files).sort(), [files]);
   const tree = useMemo(() => buildTree(paths), [paths]);
   const content = activeFile ? (files[activeFile] ?? '') : '';
@@ -117,9 +124,13 @@ export default function EditorPanel({ files, activeFile, onSelect, phase }: Edit
   }, [content, streaming]);
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-col bg-zinc-950">
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-zinc-800 px-3">
-        <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+    <section
+      className={`${
+        hiddenOnMobile ? 'hidden' : 'flex'
+      } min-h-0 min-w-0 flex-col border-zinc-800 bg-zinc-950 lg:flex lg:border-x`}
+    >
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 px-3">
+        <span className="flex shrink-0 items-center gap-2 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
           <Code2 size={12} className="text-violet-400" />
           Code Editor
         </span>
@@ -129,7 +140,7 @@ export default function EditorPanel({ files, activeFile, onSelect, phase }: Edit
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="w-48 shrink-0 overflow-y-auto border-r border-zinc-800 py-2">
+        <aside className="w-32 shrink-0 overflow-y-auto border-r border-zinc-800 py-2 sm:w-44 lg:w-48">
           {paths.length === 0 ? (
             <p className="px-3 py-2 text-[12px] leading-relaxed text-zinc-600">
               Files appear here as the AI writes them.
@@ -145,7 +156,7 @@ export default function EditorPanel({ files, activeFile, onSelect, phase }: Edit
               {activeFile ?? 'no file selected'}
             </span>
             {streaming && activeFile && (
-              <span className="flex items-center gap-1 text-[10px] text-amber-400">
+              <span className="flex shrink-0 items-center gap-1 text-[10px] text-amber-400">
                 <span className="h-1 w-1 animate-pulse rounded-full bg-amber-400" />
                 writing
               </span>
@@ -154,10 +165,10 @@ export default function EditorPanel({ files, activeFile, onSelect, phase }: Edit
 
           <div ref={codeRef} className="min-h-0 flex-1 overflow-auto">
             {activeFile ? (
-              <div className="min-w-max py-2 font-mono text-[12.5px] leading-5">
+              <div className="min-w-max py-2 font-mono text-[12px] leading-5 sm:text-[12.5px]">
                 {lines.map((line, i) => (
                   <div key={i} className="flex hover:bg-zinc-900/60">
-                    <span className="w-11 shrink-0 select-none pr-3 text-right text-zinc-700">
+                    <span className="w-9 shrink-0 select-none pr-2 text-right text-zinc-700 sm:w-11 sm:pr-3">
                       {i + 1}
                     </span>
                     <span className="whitespace-pre pr-6 text-zinc-300">
@@ -167,7 +178,7 @@ export default function EditorPanel({ files, activeFile, onSelect, phase }: Edit
                 ))}
                 {streaming && (
                   <div className="flex">
-                    <span className="w-11 shrink-0 select-none pr-3 text-right text-zinc-700">
+                    <span className="w-9 shrink-0 select-none pr-2 text-right text-zinc-700 sm:w-11 sm:pr-3">
                       {lines.length + 1}
                     </span>
                     <span className="ml-0 inline-block h-4 w-2 animate-pulse bg-indigo-400" />
