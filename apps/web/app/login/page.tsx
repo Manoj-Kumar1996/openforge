@@ -94,7 +94,7 @@ export default function LoginPage() {
             type="button"
             onClick={handleGoogle}
             disabled={busy}
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-white/15 bg-white text-sm font-medium transition hover:border-white/40 disabled:opacity-50"
+            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-white/15 text-sm font-medium transition hover:border-white/40 disabled:opacity-50"
           >
             <GoogleIcon />
             Continue with Google
