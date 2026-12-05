@@ -353,21 +353,66 @@ export default function LandingPage() {
         </Reveal>
       </main>
 
-      <footer className="border-t border-white/10 py-6">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 text-[11px] tracking-[0.16em] text-zinc-500 uppercase sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <Image
-              src="/logo-full.png"
-              alt="OpenForge"
-              width={160}
-              height={53}
-              className="h-10 w-auto opacity-90"
-            />
-            <span className="hidden sm:inline">
-              openforge<span className="text-[#a78bfa]">.</span> — type an idea, get a working app
+      <footer className="border-t border-white/10 py-8">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4">
+              <Image
+                src="/logo-full.png"
+                alt="OpenForge"
+                width={160}
+                height={53}
+                className="h-10 w-auto opacity-90"
+              />
+              <span className="hidden text-[11px] tracking-[0.16em] text-zinc-500 uppercase sm:inline">
+                openforge<span className="text-[#a78bfa]">.</span> — type an idea, get a working app
+              </span>
+            </div>
+            <span className="text-[11px] tracking-[0.16em] text-zinc-500 uppercase">
+              Built with Next.js · WebContainer
             </span>
           </div>
-          <span>Built with Next.js · WebContainer</span>
+
+          <div className="flex flex-col gap-3 border-t border-white/10 pt-5 text-[12px] text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
+            <p className="leading-relaxed">
+              Designed &amp; built by{' '}
+              <a
+                href="https://manoj-profile-ebon.vercel.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#a78bfa] transition hover:text-white"
+              >
+                Manoj Kumar
+              </a>{' '}
+              — full-stack developer (PHP/Laravel · React · Next.js · SEO).
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <a
+                href="https://manoj-profile-ebon.vercel.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] tracking-[0.14em] text-zinc-500 uppercase transition hover:text-white"
+              >
+                Portfolio ↗
+              </a>
+              <a
+                href="https://github.com/Manoj-Kumar1996/openforge"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] tracking-[0.14em] text-zinc-500 uppercase transition hover:text-white"
+              >
+                GitHub ↗
+              </a>
+              <a
+                href="https://linkedin.com/in/manoj-kumar-b0a602197"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] tracking-[0.14em] text-zinc-500 uppercase transition hover:text-white"
+              >
+                LinkedIn ↗
+              </a>
+            </div>
+          </div>
         </div>
       </footer>
     </div>
