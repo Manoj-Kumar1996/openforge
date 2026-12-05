@@ -1,149 +1,156 @@
-# Openforge
+<p align="center">
+  <img src="opneforge-logo/Openforge%20Purple%20Gradient%20Logo.png" alt="OpenForge" width="420" />
+</p>
 
-Ek **pnpm + Turborepo monorepo** project — isme website aur uska shared logic ek hi jagah rehte hain.
+<h1 align="center">OpenForge</h1>
 
----
+<p align="center">
+  <strong>Type an idea → get a working web app.</strong><br />
+  AI plans, writes, installs, and runs your project live in the browser.
+</p>
 
-## 📁 Project Structure
-
-```
-D:\nextjs\
-├── apps\
-│   └── web\              → Website (Next.js) — browser mein jo dikhti hai
-│       ├── app\          → Website ke pages (home, login, etc.)
-│       ├── components\   → UI widgets (buttons, cards, etc.)
-│       ├── lib\          → Helper/utility code
-│       └── .env.local\   → Secret keys/config (env variables)
-│
-├── packages\
-│   └── agent\            → Reusable backend/core logic
-│       ├── src\          → Source code (entry: src/index.ts)
-│       └── test\         → Vitest tests
-│
-├── package.json          → Root scripts (dev, build, test)
-├── turbo.json            → Turborepo task config
-├── pnpm-workspace.yaml   → Batata hai kaunse folders packages hain
-├── tsconfig.base.json    → Shared TypeScript config
-└── pnpm-lock.yaml        → Dependency lock file
-```
+<p align="center">
+  <a href="https://openforge-murex.vercel.app"><img src="https://img.shields.io/badge/Live-Vercel-8b5cf6?style=flat-square&logo=vercel" alt="Live on Vercel" /></a>
+  <a href="https://github.com/Manoj-Kumar1996/openforge"><img src="https://img.shields.io/badge/GitHub-OpenForge-07070f?style=flat-square&logo=github" alt="GitHub" /></a>
+  <img src="https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react" alt="React 19" />
+  <img src="https://img.shields.io/badge/Supabase-Auth-3fcf8e?style=flat-square&logo=supabase" alt="Supabase" />
+  <img src="https://img.shields.io/badge/WebContainer-Browser-ffd166?style=flat-square" alt="WebContainer" />
+</p>
 
 ---
 
-## 🛠️ Tech Stack
+## What is OpenForge?
 
-| Tool | Kaam |
+OpenForge is an **AI software studio** that turns a short description into a real Vite + React app — planned, written, installed, and previewed entirely in your browser (WebContainer). No local setup, no cloud sandbox.
+
+| | |
 |---|---|
-| **pnpm** | Package manager (dependencies install karne ke liye) |
-| **Turborepo** | Monorepo orchestrator (sab packages parallel mein chalata hai) |
-| **Next.js 16** | Web framework (frontend + server) |
-| **React 19** | UI library |
-| **Tailwind CSS 4** | Styling |
-| **TypeScript** | Type-safe JavaScript |
-| **Vitest** | Testing framework (packages/agent ke liye) |
+| **Idea → app** | Describe what you want; the agent plans and builds it |
+| **Real code** | Editable Vite + React + TypeScript files you can download |
+| **Live preview** | Dev server + preview run in-tab via WebContainer |
+| **Self-healing** | Type/terminal errors are fed back to the model (up to 3 repair rounds) |
+| **Chat + plan + files** | Streaming chat, build plan, file tree, and terminal in one workspace |
+| **Bring your own key** | Anthropic or OpenRouter (server-side); no key → scripted demo mode |
+
+**Models:** Claude · OpenRouter · Demo  
+**Deployed at:** [openforge-murex.vercel.app](https://openforge-murex.vercel.app)
 
 ---
 
-## 🚀 Commands
+## Demo
 
-| Command | Kya karta hai |
+<p align="center">
+  <img src="OpenForge%20Neon%20Developer%20Workspace.png" alt="OpenForge Studio workspace" width="900" />
+</p>
+
+---
+
+## Tech stack
+
+| Layer | Choice |
 |---|---|
-| `pnpm dev` | Dev server start karta hai (localhost:3000) |
-| `pnpm build` | Production build banata hai |
-| `pnpm test` | Sab packages ke tests chalata hai |
-
-> ⚠️ Yeh project **pnpm** ka hai — `npm run dev` chalega, lekin ideally `pnpm dev` use karo.
-
----
-
-## ⚙️ `npm run dev` / `pnpm dev` Kaise Kaam Karta Hai
-
-```
-pnpm dev
-    └── turbo dev                    (root package.json → "dev": "turbo dev")
-            ├── apps/web → next dev  ✅ (dev script hai)
-            └── packages/agent → skip❌ (sirf test script hai)
-                    └── Server chalu → http://localhost:3000
-```
-
-### Step-by-step:
-
-1. **Root `package.json`** milta hai → `"dev": "turbo dev"`
-2. **Turborepo** `apps/*` aur `packages/*` scan karta hai
-3. **`apps/web`** mein `"dev": "next dev"` milta hai → woh chalta hai
-4. **Next.js dev server** start hota hai → **localhost:3000** ready
-5. **Hot Reload ON** — file save karo, browser turant refresh
+| Framework | **Next.js 16** (App Router, `proxy.ts`) |
+| UI | **React 19** · **Tailwind CSS 4** · lucide-react |
+| Auth | **Supabase** (`@supabase/ssr`) — email + Google OAuth |
+| AI | `@openforge/agent` — Anthropic SDK / OpenRouter |
+| Runtime | **WebContainer API** (cross-origin isolated `/studio`) |
+| Monorepo | **pnpm** + **Turborepo** |
+| Hosting | **Vercel** |
 
 ---
 
-## 📦 Monorepo Kya Hai?
-
-Ek hi repository mein multiple packages hona:
+## Project structure
 
 ```
-monorepo
-├── app (website)
-└── package (shared logic)  ← website yeh reuse karti hai
-```
-
-**Fayda:**
-- Ek hi command se sab chalta hai
-- Shared code likho — baar baar copy nahi karna
-- Dependencies ek jagah manage hoti hain
-
----
-
-## 🔗 Packages Kaise Jodte Hain
-
-`apps/web/package.json` mein:
-```json
-"@openforge/agent": "workspace:*"
-```
-→ `workspace:*` ka matlab hai — yeh package repo ke **andar** se aayega, npm se download nahi hoga.
-
-Usage (web mein):
-```ts
-import { something } from "@openforge/agent";
+openforge/
+├── apps/
+│   └── web/                 # Next.js site (landing, auth, studio)
+│       ├── app/             # Routes: /, /login, /register, /studio, /auth/callback
+│       ├── components/      # UI (site header, workspace, chat, editor, preview)
+│       ├── lib/             # Auth, Supabase clients, container bridge
+│       └── public/          # Favicon set, logos
+├── packages/
+│   └── agent/               # Shared agent core (plan, LLM, parser, demo script)
+│       ├── src/
+│       └── test/            # Vitest
+├── opneforge-logo/          # Brand assets (favicon pack + full logo)
+├── vercel.json              # Monorepo deploy config
+└── turbo.json               # Task pipeline
 ```
 
 ---
 
-## 📄 Config Files
+## Getting started
 
-### `turbo.json`
-```json
-{
-  "tasks": {
-    "build":  { "dependsOn": ["^build"], "outputs": [".next/**"] },
-    "dev":    { "cache": false, "persistent": true },
-    "test":   {}
-  }
-}
-```
-- `build` → pehle dependencies build karo
-- `dev` → cache off, server continuously chalta rahe
+### Prerequisites
 
-### `pnpm-workspace.yaml`
-```yaml
-packages:
-  - apps/*
-  - packages/*
-```
-→ Yeh batata hai kaunse folders monorepo ke packages hain.
+- **Node 24** · **pnpm 12**
+- Supabase project (for auth)
+- Optional: Anthropic or OpenRouter API key
 
----
-
-## 🧪 Testing
+### Setup
 
 ```bash
-pnpm test
+git clone https://github.com/Manoj-Kumar1996/openforge.git
+cd openforge
+pnpm install
 ```
-→ Turborepo har package mein `test` script chalata hai (jaise `packages/agent` mein `vitest run`).
+
+Create `apps/web/.env.local`:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable key>
+# optional — enables live LLM instead of demo mode
+OPENROUTER_API_KEY=sk-or-...
+OPENROUTER_MODEL=...
+```
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Start web dev server → http://localhost:3000 |
+| `pnpm build` | Production build (all packages) |
+| `pnpm test` | Run tests (e.g. `packages/agent`) |
+| `pnpm --filter @openforge/web dev` | Only the web app |
 
 ---
 
-## 💡 Tips
+## Auth (Supabase)
 
-- **Naya package banana ho** → `packages/` mein folder banao + `package.json`
-- **Naya app banana ho** → `apps/` mein folder banao
-- **Dependencies install** → root se `pnpm install`
-- **Ek package ka dev** → `pnpm --filter @openforge/web dev`
+1. Dashboard → **Authentication → URL Configuration**
+   - **Site URL:** `https://openforge-murex.vercel.app`
+   - **Redirect URLs:** `https://openforge-murex.vercel.app/**`
+2. Enable **Google** provider (Client ID + secret from Google Cloud).
+3. In Google Cloud OAuth client:
+   - **Authorized redirect URI:** `https://<project-ref>.supabase.co/auth/v1/callback`
+   - **Authorized JavaScript origins:** `https://openforge-murex.vercel.app`
+
+Email confirmation is on by default (`mailer_autoconfirm: false`).
+
+---
+
+## Deploy (Vercel)
+
+- Root Directory: monorepo root (`vercel.json` → build `apps/web`, output `apps/web/.next`)
+- Env vars required in **Production** (and Preview if you use previews):
+  - `NEXT_PUBLIC_SUPABASE_URL`
+  - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  - `OPENROUTER_API_KEY` (optional)
+
+Push to `main` to deploy.
+
+---
+
+## Workspace notes
+
+- **`/studio` only** sends `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` so WebContainer can boot; auth pages stay non-isolated so OAuth works.
+- Proxy (`proxy.ts`) guards `/studio` and redirects logged-in users off `/login` / `/register`.
+
+---
+
+## License
+
+All rights reserved by the author unless otherwise noted.
