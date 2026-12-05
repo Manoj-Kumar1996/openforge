@@ -44,20 +44,17 @@ export default function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
         <Link
           href="/"
-          className="flex items-center gap-2.5 transition hover:opacity-70"
+          className="flex shrink-0 items-center transition hover:opacity-70"
           aria-label="OpenForge home"
         >
           <Image
-            src="/logo-mark.png"
-            alt=""
-            width={32}
-            height={32}
+            src="/logo-full.png"
+            alt="OpenForge"
+            width={140}
+            height={47}
             priority
-            className="h-8 w-8 rounded-lg"
+            className="h-8 w-auto sm:h-9"
           />
-          <span className="text-2xl font-bold tracking-tight">
-            openforge<span className="text-[#a78bfa]">.</span>
-          </span>
         </Link>
 
         <nav className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] p-1 shadow-sm sm:flex">

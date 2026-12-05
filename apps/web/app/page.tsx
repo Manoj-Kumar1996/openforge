@@ -9,9 +9,114 @@ import {
   Terminal,
   Wand2,
 } from 'lucide-react';
+import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import Reveal from '../components/reveal';
+
+const SITE_URL = 'https://openforge-murex.vercel.app';
+
+export const metadata: Metadata = {
+  title: 'OpenForge — AI Software Studio | Type an Idea, Get a Working App',
+  description:
+    'OpenForge is an open AI software studio. Describe an app in plain English — AI plans, writes, installs, and runs it live in your browser with WebContainer. No setup.',
+  alternates: { canonical: '/' },
+  openGraph: {
+    url: '/',
+    title: 'OpenForge — AI Software Studio',
+    description:
+      'Type an idea, get a working web app. AI plans, writes, installs, and runs your project live in the browser.',
+    images: [{ url: '/logo-full.png', width: 2172, height: 724, alt: 'OpenForge' }],
+  },
+};
+
+const JSON_LD = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: `${SITE_URL}/`,
+      name: 'OpenForge',
+      description:
+        'Type an idea, get a working web app. AI plans, writes, installs, and runs your project live in the browser.',
+      inLanguage: 'en',
+      publisher: { '@id': `${SITE_URL}/#organization` },
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: { '@type': 'EntryPoint', urlTemplate: `${SITE_URL}/studio` },
+        'query-input': 'required name=query',
+      },
+    },
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: 'OpenForge',
+      url: `${SITE_URL}/`,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE_URL}/logo-full.png`,
+        width: 2172,
+        height: 724,
+      },
+      founder: {
+        '@type': 'Person',
+        name: 'Manoj Kumar',
+        url: 'https://manoj-profile-ebon.vercel.app',
+      },
+      sameAs: [
+        'https://github.com/Manoj-Kumar1996/openforge',
+        'https://manoj-profile-ebon.vercel.app',
+        'https://linkedin.com/in/manoj-kumar-b0a602197',
+      ],
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'OpenForge',
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Web',
+      url: `${SITE_URL}/`,
+      image: `${SITE_URL}/logo-full.png`,
+      description:
+        'AI software studio that turns ideas into working web apps — planned, written, installed, and previewed in the browser.',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      author: { '@id': `${SITE_URL}/#organization` },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'What is OpenForge?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'OpenForge is an AI software studio. You type an idea in plain English and it plans, writes, installs, and runs a real web app live in your browser.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Do I need to install anything?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'No. OpenForge runs entirely in the browser using WebContainer — no local Node.js, no cloud sandbox setup, no copy-paste.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Which AI models does OpenForge support?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'You can bring your own Anthropic or OpenRouter API key. Without a key, a scripted demo mode still works.',
+          },
+        },
+      ],
+    },
+  ],
+} as const;
 
 const NAV = [
   { label: 'Studio', href: '/studio' },
@@ -79,6 +184,10 @@ const REASONS = [
 export default function LandingPage() {
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#07070f] text-[#eceef7]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
+      />
       <div
         aria-hidden
         className="anim-glow pointer-events-none absolute -top-40 left-1/2 h-[32rem] w-[32rem] -translate-x-1/2 rounded-full bg-[#a78bfa]/35 blur-[130px]"
@@ -88,20 +197,17 @@ export default function LandingPage() {
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
           <Link
             href="/"
-            className="flex items-center gap-2.5 transition hover:opacity-70"
+            className="flex shrink-0 items-center transition hover:opacity-70"
             aria-label="OpenForge home"
           >
             <Image
-              src="/logo-mark.png"
-              alt=""
-              width={32}
-              height={32}
+              src="/logo-full.png"
+              alt="OpenForge — AI Software Studio"
+              width={148}
+              height={49}
               priority
-              className="h-8 w-8 rounded-lg"
+              className="h-8 w-auto sm:h-9"
             />
-            <span className="text-2xl font-bold tracking-tight">
-              openforge<span className="text-[#a78bfa]">.</span>
-            </span>
           </Link>
 
           <nav className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] p-1 shadow-sm sm:flex">

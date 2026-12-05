@@ -5,6 +5,7 @@ import type { AgentEvent, LlmMessage } from '@openforge/agent';
 import JSZip from 'jszip';
 import { Code2, Download, Loader2, MessageSquare, MonitorPlay, Moon, Sun } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { ContainerBridge, type ContainerState } from '../lib/container';
 import ChatPanel from './chat-panel';
 import EditorPanel from './editor-panel';
@@ -466,16 +467,19 @@ export default function Workspace() {
     >
       <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 px-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-          <Image
-            src="/logo-mark.png"
-            alt=""
-            width={24}
-            height={24}
-            className="h-6 w-6 shrink-0 rounded-md"
-          />
-          <span className="shrink-0 text-sm font-semibold tracking-tight text-white">
-            OpenForge
-          </span>
+          <Link
+            href="/"
+            className="flex shrink-0 items-center transition hover:opacity-70"
+            aria-label="OpenForge home"
+          >
+            <Image
+              src="/logo-full.png"
+              alt="OpenForge"
+              width={112}
+              height={37}
+              className="h-6 w-auto sm:h-7"
+            />
+          </Link>
           <span className="hidden truncate text-xs text-zinc-500 md:inline">
             type, build, and explore with AI
           </span>
