@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OpenRouterLlm, DEFAULT_OPENROUTER_MODEL } from '../src/openrouter';
+import {
+  OpenRouterLlm,
+  DEFAULT_OPENROUTER_MODEL,
+  OPENROUTER_FALLBACK_MODELS,
+} from '../src/openrouter';
 import type { LlmRequest } from '../src/llm';
 
 const REQUEST: LlmRequest = {
@@ -89,6 +93,55 @@ describe('OpenRouterLlm', () => {
     );
     const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
     await expect(collect(llm)).rejects.toThrow('OpenRouter request failed (503)');
+  });
+
+  it('falls back to the next free model when the provider returns 404', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"error":{"code":404}}', { status: 404 }),
+      )
+      .mockResolvedValueOnce(
+        sseResponse([
+          JSON.stringify({ choices: [{ delta: { content: 'hi' } }] }),
+          '[DONE]',
+        ]),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    expect(await collect(llm)).toBe('hi');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [, first] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [, second] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(first.body)).model).toBe(DEFAULT_OPENROUTER_MODEL);
+    expect(JSON.parse(String(second.body)).model).toBe(OPENROUTER_FALLBACK_MODELS[0]);
+  });
+
+  it('does not fall back on non-retryable errors', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response('invalid key', { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    await expect(collect(llm)).rejects.toThrow('OpenRouter request failed (401)');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fall back for non-OpenRouter base URLs', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response('not found', { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const llm = new OpenRouterLlm({
+      apiKey: 'sk-test',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-5.4-mini',
+    });
+    await expect(collect(llm)).rejects.toThrow('OpenRouter request failed (404)');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('throws when the stream carries an error payload', async () => {

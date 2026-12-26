@@ -15,6 +15,7 @@ export {
   DEFAULT_OPENROUTER_BASE_URL,
   DEFAULT_OPENROUTER_MAX_TOKENS,
   DEFAULT_OPENROUTER_MODEL,
+  OPENROUTER_FALLBACK_MODELS,
   type OpenRouterOptions,
 } from './openrouter';
 export { runAgent, type RunAgentOptions } from './agent';
