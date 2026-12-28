@@ -144,15 +144,55 @@ describe('OpenRouterLlm', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('throws when the stream carries an error payload', async () => {
+  it('throws with the provider message on permanent stream errors', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        sseResponse([JSON.stringify({ error: { message: 'rate limited' } })]),
+        sseResponse([JSON.stringify({ error: { message: 'invalid api key' } })]),
       ),
     );
     const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
-    await expect(collect(llm)).rejects.toThrow('rate limited');
+    await expect(collect(llm)).rejects.toThrow('invalid api key');
+  });
+
+  it('treats transient mid-stream provider errors as truncation so the agent can resume', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([JSON.stringify({ error: { message: 'Internal server error' } })]),
+      ),
+    );
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    const error = await collect(llm).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(error).toBeInstanceOf(StreamTruncatedError);
+    expect((error as Error).message).toContain('Internal server error');
+  });
+
+  it('lowers max_tokens and retries when the provider rejects the budget', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('max_tokens is too large for this model', { status: 400 }),
+      )
+      .mockResolvedValueOnce(
+        sseResponse([
+          JSON.stringify({ choices: [{ delta: { content: 'hi' } }] }),
+          '[DONE]',
+        ]),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    expect(await collect(llm)).toBe('hi');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [, first] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [, second] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(first.body)).max_tokens).toBeGreaterThan(
+      JSON.parse(String(second.body)).max_tokens,
+    );
   });
 
   it('uses the free Nemotron model by default', () => {

@@ -128,6 +128,32 @@ describe('runAgent', () => {
     expect(events[events.length - 1]).toEqual({ type: 'done' });
   });
 
+  it('keeps trying when a continuation turn produces no visible output', async () => {
+    let calls = 0;
+    const events: AgentEvent[] = [];
+    await runAgent({
+      llm: {
+        async *stream() {
+          calls += 1;
+          if (calls === 1) yield '<message>Building</message><file path="a.txt" action="write">part one ';
+          else if (calls === 2) return; // reasoning-only / empty turn
+          else yield 'part two</file><done/>';
+        },
+      },
+      prompt: 'build it',
+      onEvent: (event) => events.push(event),
+    });
+
+    expect(calls).toBe(3);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    const fileEnd = events.find(
+      (e): e is Extract<AgentEvent, { type: 'file'; action: 'end' }> =>
+        e.type === 'file' && e.action === 'end',
+    );
+    expect(fileEnd?.content).toBe('part one part two');
+    expect(events[events.length - 1]).toEqual({ type: 'done' });
+  });
+
   it('turns an LLM failure into an error event', async () => {
     const events: AgentEvent[] = [];
     await runAgent({

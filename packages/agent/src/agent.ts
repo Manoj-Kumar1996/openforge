@@ -14,7 +14,7 @@ export interface RunAgentOptions {
 /** Total turns: the first attempt plus up to 2 continuations. */
 const MAX_TURNS = 3;
 
-const CONTINUE_PROMPT = `Your previous response ended before the closing <done/> tag — it was cut off mid-stream. Continue exactly where you stopped and emit only the remaining protocol events. Do not repeat, restate, or rewrite anything you already output. Finish with <done/>.`;
+const CONTINUE_PROMPT = `Your previous response ended before the closing <done/> tag — it was cut off mid-stream. Continue exactly where you stopped and emit only the remaining protocol events. Do not repeat, restate, or rewrite anything you already output. If everything you were asked to do is already complete, output <done/> now.`;
 
 export async function runAgent(options: RunAgentOptions): Promise<void> {
   const parser = new StreamingXmlParser();
@@ -47,9 +47,23 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
       }
 
       if (aborted()) return;
-      if (parser.sawDone || turn >= MAX_TURNS - 1 || !raw) break;
-      if (raw) messages.push({ role: 'assistant', content: raw });
-      messages.push({ role: 'user', content: CONTINUE_PROMPT });
+      if (parser.sawDone || turn >= MAX_TURNS - 1) break;
+      if (raw) {
+        messages.push({ role: 'assistant', content: raw });
+        messages.push({ role: 'user', content: CONTINUE_PROMPT });
+      } else {
+        // A turn with no visible output still gets another chance — nudge again
+        // without inserting an empty assistant message.
+        const last = messages[messages.length - 1];
+        if (last?.role === 'user') {
+          messages[messages.length - 1] = {
+            role: 'user',
+            content: `${last.content}\n\n${CONTINUE_PROMPT}`,
+          };
+        } else {
+          messages.push({ role: 'user', content: CONTINUE_PROMPT });
+        }
+      }
     }
 
     for (const event of parser.flush()) {

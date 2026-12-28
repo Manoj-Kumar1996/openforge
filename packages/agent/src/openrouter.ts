@@ -2,7 +2,9 @@ import { StreamTruncatedError, type LlmClient, type LlmRequest } from './llm';
 
 export const DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3.5-lightning:free';
 export const DEFAULT_OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
-export const DEFAULT_OPENROUTER_MAX_TOKENS = 32768;
+export const DEFAULT_OPENROUTER_MAX_TOKENS = 65536;
+/** Used when the provider rejects a larger max_tokens for a specific model. */
+const FALLBACK_MAX_TOKENS = 32768;
 
 /** Tried in order when the primary model's provider fails (free models are single-provider and flaky). */
 export const OPENROUTER_FALLBACK_MODELS: readonly string[] = [
@@ -40,6 +42,14 @@ function retryDelayMs(response: Response, attempt: number): number {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Mid-stream failures that a follow-up continuation request can usually recover from. */
+const TRANSIENT_STREAM_RE =
+  /rate.?limit|internal server error|overloaded|temporar|timeout|service unavailable|capacity|try again|unavailable/i;
+
+function isTransientStreamError(message: string): boolean {
+  return TRANSIENT_STREAM_RE.test(message);
 }
 
 export class OpenRouterLlm implements LlmClient {
@@ -121,6 +131,16 @@ export class OpenRouterLlm implements LlmClient {
         const error = new Error(
           `OpenRouter request failed (${response.status})${detail ? `: ${detail.slice(0, 300)}` : ''}`,
         );
+        // This model caps output below our default — retry with a lower budget.
+        if (
+          response.status === 400 &&
+          this.maxTokens > FALLBACK_MAX_TOKENS &&
+          /max_tokens|max_completion_tokens/i.test(detail)
+        ) {
+          this.maxTokens = FALLBACK_MAX_TOKENS;
+          lastError = error;
+          continue;
+        }
         if (!isRetryableStatus(response.status)) throw error;
         lastError = error;
         // Rate limits are usually transient — retry once before burning the next model.
@@ -163,11 +183,16 @@ export class OpenRouterLlm implements LlmClient {
             continue;
           }
           if (chunk.error) {
-            throw new Error(
+            const message =
               typeof chunk.error === 'string'
                 ? chunk.error
-                : (chunk.error.message ?? 'OpenRouter stream error'),
-            );
+                : (chunk.error.message ?? 'OpenRouter stream error');
+            // A provider hiccup mid-stream should not kill the whole response —
+            // runAgent resumes with a continuation request instead.
+            if (isTransientStreamError(message)) {
+              throw new StreamTruncatedError(`Provider stream error: ${message}`);
+            }
+            throw new Error(message);
           }
           const choice = chunk.choices?.[0];
           if (typeof choice?.finish_reason === 'string') {
