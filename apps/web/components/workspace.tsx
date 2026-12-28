@@ -82,6 +82,97 @@ function appendOutputChunk(lines: TermLine[], chunk: string): TermLine[] {
   return next;
 }
 
+const STUDIO_STORAGE_KEY = 'openforge.studio-state.v1';
+
+interface PersistedStudio {
+  files: Record<string, string>;
+  messages: ChatMessage[];
+  plan: PlanStep[];
+  terminal: TermLine[];
+  previewRunning: boolean;
+  serverCommand: string | null;
+  activeFile: string | null;
+  mobileTab: 'chat' | 'code' | 'preview';
+  phase: Phase;
+  error: string | null;
+  mode: LlmMode | null;
+}
+
+const PLAN_STATUSES: ReadonlyArray<PlanStep['status']> = ['pending', 'active', 'done', 'error'];
+const TERM_TONES: ReadonlyArray<TermLine['tone']> = ['cmd', 'out', 'err', 'info'];
+const MOBILE_TABS: ReadonlyArray<PersistedStudio['mobileTab']> = ['chat', 'code', 'preview'];
+const PHASES: ReadonlyArray<Phase> = ['idle', 'running', 'done', 'error'];
+const LLM_MODES: ReadonlyArray<LlmMode> = ['stub', 'anthropic', 'openrouter', 'apinex', 'openai'];
+
+function parsePersistedStudio(raw: string): PersistedStudio | null {
+  try {
+    const data = JSON.parse(raw) as Partial<PersistedStudio> | null;
+    if (!data || typeof data !== 'object') return null;
+
+    const files: Record<string, string> = {};
+    if (data.files && typeof data.files === 'object') {
+      for (const [path, content] of Object.entries(data.files)) {
+        if (path && typeof content === 'string') files[path] = content;
+      }
+    }
+    const messages: ChatMessage[] = Array.isArray(data.messages)
+      ? data.messages.filter(
+          (m): m is ChatMessage =>
+            !!m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string',
+        )
+      : [];
+    if (Object.keys(files).length === 0 && messages.length === 0) return null;
+
+    const plan: PlanStep[] = Array.isArray(data.plan)
+      ? data.plan.filter(
+          (s): s is PlanStep =>
+            !!s && typeof s.text === 'string' && PLAN_STATUSES.includes(s.status),
+        )
+      : [];
+    const terminal: TermLine[] = Array.isArray(data.terminal)
+      ? capLines(
+          data.terminal.filter(
+            (l): l is TermLine =>
+              !!l && typeof l.text === 'string' && TERM_TONES.includes(l.tone),
+          ),
+        )
+      : [];
+
+    const previewRunning =
+      data.previewRunning === true ||
+      typeof (data as { previewUrl?: unknown }).previewUrl === 'string';
+    const serverCommand = typeof data.serverCommand === 'string' ? data.serverCommand : null;
+
+    let phase: Phase = PHASES.includes(data.phase as Phase) ? (data.phase as Phase) : 'idle';
+    if (phase === 'running') phase = 'done';
+    if (phase === 'done' && !previewRunning) phase = 'idle';
+
+    const sortedPaths = Object.keys(files).sort();
+    const activeFile =
+      typeof data.activeFile === 'string' && data.activeFile in files
+        ? data.activeFile
+        : (sortedPaths[0] ?? null);
+
+    return {
+      files,
+      messages,
+      plan,
+      terminal,
+      previewRunning,
+      serverCommand,
+      activeFile,
+      mobileTab: MOBILE_TABS.includes(data.mobileTab as PersistedStudio['mobileTab'])
+        ? (data.mobileTab as PersistedStudio['mobileTab'])
+        : 'chat',
+      phase,
+      error: phase === 'error' && typeof data.error === 'string' ? data.error : null,
+      mode: LLM_MODES.includes(data.mode as LlmMode) ? (data.mode as LlmMode) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function Workspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [plan, setPlan] = useState<PlanStep[]>([]);
@@ -97,11 +188,64 @@ export default function Workspace() {
   const [studioTheme, setStudioTheme] = useState<'light' | 'dark'>('dark');
   const [zipping, setZipping] = useState(false);
   const [mobileTab, setMobileTab] = useState<'chat' | 'code' | 'preview'>('chat');
+  const [hydrated, setHydrated] = useState(false);
+  const lastPersistRef = useRef(0);
+  const serverCmdRef = useRef<string | null>(null);
+  const previewPendingRef = useRef(false);
+  const restoreModeRef = useRef(false);
+  const restoredOnceRef = useRef(false);
 
   useEffect(() => {
     const saved = window.localStorage.getItem('openforge.studio-theme');
     if (saved === 'dark' || saved === 'light') setStudioTheme(saved);
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const snapshot: PersistedStudio = {
+      files,
+      messages,
+      plan,
+      terminal,
+      previewRunning: previewUrl !== null || previewPendingRef.current,
+      serverCommand: serverCmdRef.current,
+      activeFile,
+      mobileTab,
+      phase,
+      error,
+      mode,
+    };
+    const elapsed = Date.now() - lastPersistRef.current;
+    const wait = Math.max(0, 800 - elapsed);
+    const timer = window.setTimeout(() => {
+      lastPersistRef.current = Date.now();
+      try {
+        window.localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(snapshot));
+      } catch {
+        try {
+          window.localStorage.setItem(
+            STUDIO_STORAGE_KEY,
+            JSON.stringify({ ...snapshot, terminal: [] }),
+          );
+        } catch {
+          // storage full or unavailable — the session simply won't survive a reload
+        }
+      }
+    }, wait);
+    return () => window.clearTimeout(timer);
+  }, [
+    hydrated,
+    files,
+    messages,
+    plan,
+    terminal,
+    previewUrl,
+    activeFile,
+    mobileTab,
+    phase,
+    error,
+    mode,
+  ]);
 
   function toggleTheme() {
     setStudioTheme((current) => {
@@ -150,6 +294,10 @@ export default function Workspace() {
 
   const maybeAutoFix = useCallback(() => {
     if (busyRef.current) return;
+    if (restoreModeRef.current) {
+      failuresRef.current = [];
+      return;
+    }
     if (containerStateRef.current === 'unavailable') {
       failuresRef.current = [];
       return;
@@ -245,6 +393,9 @@ export default function Workspace() {
         break;
       }
       case 'command':
+        if (/\brun (dev|start|preview|serve)\b/.test(event.command)) {
+          serverCmdRef.current = event.command;
+        }
         void bridge?.runCommand(event.command);
         break;
       case 'error':
@@ -269,6 +420,7 @@ export default function Workspace() {
       if (!opts?.internal) {
         fixCountRef.current = 0;
         failuresRef.current = [];
+        restoreModeRef.current = false;
       }
 
       const display = opts?.label ?? message;
@@ -287,6 +439,7 @@ export default function Workspace() {
       if (Object.keys(filesRef.current).length === 0) {
         setTerminal([]);
         setPreviewUrl(null);
+        previewPendingRef.current = false;
         setActiveFile(null);
       }
       setPlan([]);
@@ -402,18 +555,24 @@ export default function Workspace() {
       },
       onCommandExit: (command, code) => {
         const cur = currentCmdRef.current;
+        const isServer = /\brun (dev|start|preview|serve)\b/.test(command);
         if (code !== 0) {
           if (!cur?.detected && containerStateRef.current !== 'unavailable') {
             failuresRef.current.push({ command, output: cur?.tail ?? '' });
           }
           setTerminal((prev) => pushLine(prev, { text: `✗ exit code ${code}`, tone: 'err' }));
-          if (/\brun (dev|start|preview|serve)\b/.test(command)) {
+          if (isServer) {
             setPreviewUrl(null);
+            previewPendingRef.current = false;
+            if (restoreModeRef.current) {
+              setPhase((prev) => (prev === 'done' ? 'idle' : prev));
+            }
           }
         }
         currentCmdRef.current = null;
         setCmdActive(false);
         maybeAutoFix();
+        if (restoreModeRef.current && isServer) restoreModeRef.current = false;
       },
       onServerReady: (_port, url) => {
         setPreviewUrl(url);
@@ -445,6 +604,69 @@ export default function Workspace() {
       bridge.events = {};
     };
   }, [maybeAutoFix]);
+
+  useEffect(() => {
+    if (restoredOnceRef.current) return;
+    restoredOnceRef.current = true;
+
+    const bridge = bridgeRef.current;
+    let restored: PersistedStudio | null = null;
+    try {
+      const raw = window.localStorage.getItem(STUDIO_STORAGE_KEY);
+      if (raw) restored = parsePersistedStudio(raw);
+    } catch {
+      restored = null;
+    }
+
+    if (restored && bridge) {
+      const count = Object.keys(restored.files).length;
+      const isolatedNow = window.crossOriginIsolated;
+      const willRestart = restored.previewRunning && isolatedNow;
+
+      filesRef.current = restored.files;
+      messagesRef.current = restored.messages;
+      serverCmdRef.current = restored.serverCommand;
+      previewPendingRef.current = restored.previewRunning;
+      setFiles(restored.files);
+      setMessages(restored.messages);
+      setPlan(restored.plan);
+      setActiveFile(restored.activeFile);
+      setMode(restored.mode);
+      setError(restored.error);
+      setMobileTab(restored.mobileTab);
+      let restoredPhase = restored.phase;
+      if (restoredPhase === 'done' && !isolatedNow) restoredPhase = 'idle';
+      setPhase(restoredPhase);
+
+      let lines = restored.terminal;
+      lines = pushLine(lines, {
+        text: `[openforge] restored ${count} file${count === 1 ? '' : 's'} from the last session`,
+        tone: 'info',
+      });
+      if (willRestart) {
+        lines = pushLine(lines, {
+          text: `[openforge] restarting preview → npm install && ${restored.serverCommand ?? 'npm run dev'}`,
+          tone: 'info',
+        });
+      }
+      setTerminal((prev) => [...lines, ...prev]);
+
+      for (const [path, content] of Object.entries(restored.files)) {
+        bridge.stage(path, content);
+      }
+      if (willRestart) {
+        const cmd = restored.serverCommand ?? 'npm run dev';
+        restoreModeRef.current = true;
+        void bridge
+          .runCommand('npm install')
+          .catch(() => undefined)
+          .then(() => bridge.runCommand(cmd))
+          .catch(() => {});
+      }
+    }
+
+    setHydrated(true);
+  }, []);
 
   const statusInfo =
     phase === 'running'
