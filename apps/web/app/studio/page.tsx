@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import CrossOriginIsolationGuard from '../../components/coi-guard';
 import Workspace from '../../components/workspace';
 
 export const metadata: Metadata = {
@@ -10,5 +11,10 @@ export const metadata: Metadata = {
 };
 
 export default function StudioPage() {
-  return <Workspace />;
+  return (
+    <>
+      <CrossOriginIsolationGuard />
+      <Workspace />
+    </>
+  );
 }

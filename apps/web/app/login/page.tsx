@@ -2,7 +2,6 @@
 
 import { LogIn } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import SiteHeader from '../../components/site-header';
 import { isSupabaseConfigured } from '../../lib/supabase/client';
@@ -26,7 +25,6 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -46,8 +44,8 @@ export default function LoginPage() {
       await loginUser(email, password);
       const next = new URLSearchParams(window.location.search).get('next');
       const dest = next && next.startsWith('/') && !next.startsWith('//') ? next : '/studio';
-      router.push(dest);
-      router.refresh();
+      // Full document load so /studio is served with COOP/COEP (cross-origin isolation).
+      window.location.assign(dest);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed.');
       setBusy(false);

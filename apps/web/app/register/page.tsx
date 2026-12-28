@@ -2,7 +2,6 @@
 
 import { UserPlus } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import SiteHeader from '../../components/site-header';
 import { loginWithGoogle, registerUser } from '../../lib/auth';
@@ -15,7 +14,6 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default function RegisterPage() {
-  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -47,8 +45,8 @@ export default function RegisterPage() {
         setNotice('Account created — check your email to confirm, then log in.');
         setBusy(false);
       } else {
-        router.push('/studio');
-        router.refresh();
+        // Full document load so /studio is served with COOP/COEP (cross-origin isolation).
+        window.location.assign('/studio');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed.');
