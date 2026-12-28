@@ -23,6 +23,9 @@ function dirnameOf(path: string): string | null {
   return i > 0 ? path.slice(0, i) : null;
 }
 
+const NPM_NEEDS_PACKAGE_JSON =
+  /^npm\s+(?:install|ci|i|run|start|stop|restart|test|update|remove|uninstall|add)\b/;
+
 export class ContainerBridge {
   events: BridgeEvents = {};
 
@@ -152,6 +155,18 @@ export class ContainerBridge {
     if (!bin) {
       this.events.onCommandExit?.(trimmed, -1);
       return { exitCode: -1, skipped: true };
+    }
+
+    if (NPM_NEEDS_PACKAGE_JSON.test(trimmed)) {
+      try {
+        await wc.fs.readFile('package.json');
+      } catch {
+        this.events.onOutput?.(
+          '[openforge] package.json not found in project root — write <file path="package.json" action="write"> before running npm commands\n',
+        );
+        this.events.onCommandExit?.(trimmed, 1);
+        return { exitCode: 1, skipped: false };
+      }
     }
 
     const isServer = /\brun (dev|start|preview|serve)\b/.test(trimmed);

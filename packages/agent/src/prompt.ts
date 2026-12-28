@@ -98,4 +98,5 @@ Do not touch unrelated files. Do not explain the failure at length — fix it an
 - Exactly one <plan> per response; exactly one <done/> at the end.
 - Attribute values always double-quoted.
 - No XML comments, no CDATA, no processing instructions.
-- Keep narration minimal — the user came for working code, not essays.`;
+- Keep narration minimal — the user came for working code, not essays.
+- NEVER emit <command>npm install</command> (or npm run/start/test/…) before package.json exists in the project. npm fails with ENOENT if package.json is missing. For a new project, <file path="package.json" action="write"> is always the very first event after <plan>.`;
