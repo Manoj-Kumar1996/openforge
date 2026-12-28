@@ -4,7 +4,7 @@ import {
   DEFAULT_OPENROUTER_MODEL,
   OPENROUTER_FALLBACK_MODELS,
 } from '../src/openrouter';
-import type { LlmRequest } from '../src/llm';
+import { StreamTruncatedError, type LlmRequest } from '../src/llm';
 
 const REQUEST: LlmRequest = {
   system: 'You are a helpful assistant.',
@@ -162,5 +162,80 @@ describe('OpenRouterLlm', () => {
     expect(llm.modelName).toBe(DEFAULT_OPENROUTER_MODEL);
     expect(DEFAULT_OPENROUTER_MODEL).toContain(':free');
     if (prev !== undefined) process.env.OPENROUTER_MODEL = prev;
+  });
+
+  it('treats a stream that ends without finish_reason or [DONE] as truncated', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([JSON.stringify({ choices: [{ delta: { content: 'partial' } }] })]),
+      ),
+    );
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    const error = await collect(llm).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(error).toBeInstanceOf(StreamTruncatedError);
+    expect((error as Error).message).toContain('ended unexpectedly');
+  });
+
+  it('treats finish_reason=length as truncated even when [DONE] arrives', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          JSON.stringify({ choices: [{ delta: { content: 'cut off' } }] }),
+          JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }] }),
+          '[DONE]',
+        ]),
+      ),
+    );
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    const error = await collect(llm).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(error).toBeInstanceOf(StreamTruncatedError);
+    expect((error as Error).message).toContain('token limit');
+  });
+
+  it('accepts finish_reason=stop without a [DONE] frame', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          JSON.stringify({ choices: [{ delta: { content: 'hi' } }] }),
+          JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] }),
+        ]),
+      ),
+    );
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    expect(await collect(llm)).toBe('hi');
+  });
+
+  it('retries once on 429 before moving to the next model', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('rate limited', {
+          status: 429,
+          headers: { 'Retry-After': '0' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        sseResponse([
+          JSON.stringify({ choices: [{ delta: { content: 'hi' } }] }),
+          '[DONE]',
+        ]),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const llm = new OpenRouterLlm({ apiKey: 'sk-test' });
+    expect(await collect(llm)).toBe('hi');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [, first] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [, second] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(first.body)).model).toBe(JSON.parse(String(second.body)).model);
   });
 });

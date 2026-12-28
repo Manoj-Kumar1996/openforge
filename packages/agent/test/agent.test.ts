@@ -79,6 +79,55 @@ describe('runAgent', () => {
     expect(events[events.length - 1]).toEqual({ type: 'done' });
   });
 
+  it('continues the response when the stream ends before <done/>', async () => {
+    const calls: string[][] = [];
+    const events: AgentEvent[] = [];
+    await runAgent({
+      llm: {
+        async *stream(request) {
+          calls.push(request.messages.map((m) => `${m.role}:${m.content}`));
+          if (calls.length === 1) {
+            yield '<message>Building</message><file path="a.txt" action="write">part one ';
+          } else {
+            yield 'part two</file><message>Finished.</message><done/>';
+          }
+        },
+      },
+      prompt: 'build it',
+      onEvent: (event) => events.push(event),
+    });
+
+    expect(calls).toHaveLength(2);
+    // The continuation includes what was already emitted, then asks to resume.
+    const second = calls[1] ?? [];
+    expect(second[second.length - 2]).toBe(
+      'assistant:<message>Building</message><file path="a.txt" action="write">part one ',
+    );
+    expect(second[second.length - 1]).toContain('Continue exactly where you stopped');
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    const fileEnd = events.find(
+      (e): e is Extract<AgentEvent, { type: 'file'; action: 'end' }> =>
+        e.type === 'file' && e.action === 'end',
+    );
+    expect(fileEnd?.content).toBe('part one part two');
+    expect(events[events.length - 1]).toEqual({ type: 'done' });
+  });
+
+  it('reports an error instead of silently finishing when the model never completes', async () => {
+    const events: AgentEvent[] = [];
+    await runAgent({
+      llm: {
+        async *stream() {
+          yield '<message>partial</message>';
+        },
+      },
+      prompt: 'x',
+      onEvent: (event) => events.push(event),
+    });
+    expect(events.some((e) => e.type === 'error')).toBe(true);
+    expect(events[events.length - 1]).toEqual({ type: 'done' });
+  });
+
   it('turns an LLM failure into an error event', async () => {
     const events: AgentEvent[] = [];
     await runAgent({

@@ -5,6 +5,7 @@ export {
   AnthropicLlm,
   DEFAULT_MAX_TOKENS,
   DEFAULT_MODEL,
+  StreamTruncatedError,
   type LlmClient,
   type LlmMessage,
   type LlmRequest,

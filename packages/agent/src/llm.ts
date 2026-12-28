@@ -15,6 +15,18 @@ export interface LlmClient {
   stream(request: LlmRequest): AsyncIterable<string>;
 }
 
+/**
+ * The provider stopped sending text before the response was complete
+ * (token limit hit, connection dropped, or rate limit cut the stream).
+ * runAgent treats this as "continue" instead of a hard failure.
+ */
+export class StreamTruncatedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StreamTruncatedError';
+  }
+}
+
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 export const DEFAULT_MAX_TOKENS = 64000;
 
@@ -42,10 +54,19 @@ export class AnthropicLlm implements LlmClient {
       ? this.client.messages.stream(params, { signal: request.signal })
       : this.client.messages.stream(params);
 
+    let stopReason: string | null = null;
     for await (const event of stream) {
       if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
         yield event.delta.text;
       }
+      if (event.type === 'message_delta' && event.delta.stop_reason) {
+        stopReason = event.delta.stop_reason;
+      }
+    }
+    if (stopReason === 'max_tokens') {
+      throw new StreamTruncatedError(
+        'Claude hit the max_tokens limit before finishing the response.',
+      );
     }
   }
 }
